@@ -1,15 +1,40 @@
 name: ci
 on:
   pull_request:
-  push:
-    branches: [main, 'gitea-mq/**']
+  merge_group:
 permissions:
   contents: read
 jobs:
+  # A queue run holds the code of every PR ahead of it, so only the last PR of a group needs the tests.
+  # One with a PR built on top of it stops here, red: the run behind it tests the same code.
+  batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      last: ${{ steps.pick.outputs.last }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+        run: |
+          last=true
+          if [ "$EVENT" = merge_group ]; then
+            base=${BASE_REF#refs/heads/}
+            refs=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/heads/gh-readonly-queue/$base/*" | awk '{print $2}')
+            printf 'queue refs:\n%s\n' "$refs"
+            # A queue ref ends in the commit it was built on.
+            if grep -q -- "-$HEAD_SHA\$" <<<"$refs"; then last=false; fi
+          fi
+          echo "last=$last" | tee -a "$GITHUB_OUTPUT"
   gate:
+    needs: batch
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - if: needs.batch.outputs.last != 'true'
+        run: echo "tested by the PR behind it" && exit 1
       - uses: actions/checkout@v4
-      # A part named "late" passes on its own PR and fails only in the queue, as a bad merge does.
       - run: ./check.sh "$GITHUB_REF"

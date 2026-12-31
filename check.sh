@@ -3,4 +3,4 @@
 set -euo pipefail
 cat parts/*.txt
 ! grep -qx bad parts/*.txt
-case "$1" in refs/heads/gitea-mq/*) ! grep -qx late parts/*.txt ;; esac
+case "$1" in refs/heads/gh-readonly-queue/*) ! grep -qx late parts/*.txt ;; esac
