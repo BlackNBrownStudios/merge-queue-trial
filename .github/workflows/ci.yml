@@ -1,0 +1,15 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main, 'gitea-mq/**']
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # A part named "late" passes on its own PR and fails only in the queue, as a bad merge does.
+      - run: ./check.sh "$GITHUB_REF"
